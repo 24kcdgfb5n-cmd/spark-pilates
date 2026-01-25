@@ -11,13 +11,13 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# ניהול מצב (State)
+# ניהול מצב
 if 'page' not in st.session_state:
     st.session_state.page = 'home'
 if 'logged_in_user' not in st.session_state:
     st.session_state.logged_in_user = None
 if 'user_gender' not in st.session_state:
-    st.session_state.user_gender = 'נקבה' # ברירת מחדל
+    st.session_state.user_gender = 'נקבה'
 
 def navigate_to(page):
     st.session_state.page = page
@@ -50,6 +50,11 @@ st.markdown("""
         border-right: 5px solid var(--deep-burgundy); box-shadow: 0 4px 10px rgba(76, 5, 12, 0.1);
         margin-bottom: 15px; text-align: right; direction: rtl;
     }
+    
+    .profile-card {
+        background-color: white; padding: 15px; border-radius: 10px;
+        border: 1px solid #ddd; margin-bottom: 10px; direction: rtl; text-align: right;
+    }
 
     .stButton>button {
         border-radius: 30px; border: none; background-color: var(--deep-burgundy); color: var(--beige-card);
@@ -69,9 +74,9 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-# --- דאטה בייס (V5 - תמיכה במגדר) ---
+# --- דאטה בייס (V6) ---
 def init_db():
-    conn = sqlite3.connect('spark_v5.db')
+    conn = sqlite3.connect('spark_v6.db')
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS trainees (
                  username TEXT PRIMARY KEY, 
@@ -95,10 +100,10 @@ def init_db():
 init_db()
 
 
-# --- פונקציות עזר (Backend) ---
+# --- פונקציות עזר ---
 
 def register_user(username, password, first, last, phone, gender, pathology):
-    conn = sqlite3.connect('spark_v5.db')
+    conn = sqlite3.connect('spark_v6.db')
     try:
         conn.execute("INSERT INTO trainees (username, password, first_name, last_name, phone, gender, pathology) VALUES (?,?,?,?,?,?,?)",
                      (username, password, first, last, phone, gender, pathology))
@@ -110,13 +115,13 @@ def register_user(username, password, first, last, phone, gender, pathology):
         return False
 
 def login_user(username, password):
-    conn = sqlite3.connect('spark_v5.db')
+    conn = sqlite3.connect('spark_v6.db')
     user = conn.execute("SELECT * FROM trainees WHERE username=? AND password=?", (username, password)).fetchone()
     conn.close()
     return user
 
 def reset_password(username, phone, new_password):
-    conn = sqlite3.connect('spark_v5.db')
+    conn = sqlite3.connect('spark_v6.db')
     user = conn.execute("SELECT * FROM trainees WHERE username=? AND phone=?", (username, phone)).fetchone()
     if user:
         conn.execute("UPDATE trainees SET password=? WHERE username=?", (new_password, username))
@@ -127,7 +132,7 @@ def reset_password(username, phone, new_password):
     return False
 
 def get_my_classes(username):
-    conn = sqlite3.connect('spark_v5.db')
+    conn = sqlite3.connect('spark_v6.db')
     rows = conn.execute('''SELECT c.id, c.date_time, c.class_type, c.instructor
                            FROM registrations r JOIN classes c ON r.class_id = c.id
                            WHERE r.trainee_username = ? ORDER BY c.date_time''', (username,)).fetchall()
@@ -135,28 +140,28 @@ def get_my_classes(username):
     return rows
 
 def cancel_booking(class_id, username):
-    conn = sqlite3.connect('spark_v5.db')
+    conn = sqlite3.connect('spark_v6.db')
     conn.execute("DELETE FROM registrations WHERE class_id=? AND trainee_username=?", (class_id, username))
     conn.commit()
     conn.close()
 
 def delete_class_admin(class_id):
-    conn = sqlite3.connect('spark_v5.db')
+    conn = sqlite3.connect('spark_v6.db')
     conn.execute("DELETE FROM classes WHERE id=?", (class_id,))
     conn.execute("DELETE FROM registrations WHERE class_id=?", (class_id,))
     conn.commit()
     conn.close()
 
 def delete_user_admin(username):
-    conn = sqlite3.connect('spark_v5.db')
+    conn = sqlite3.connect('spark_v6.db')
     conn.execute("DELETE FROM trainees WHERE username=?", (username,))
     conn.execute("DELETE FROM registrations WHERE trainee_username=?", (username,))
     conn.commit()
     conn.close()
 
 def get_class_participants(class_id):
-    conn = sqlite3.connect('spark_v5.db')
-    rows = conn.execute('''SELECT t.first_name, t.last_name, t.phone, t.pathology
+    conn = sqlite3.connect('spark_v6.db')
+    rows = conn.execute('''SELECT t.first_name, t.last_name, t.phone, t.pathology, t.gender
                            FROM registrations r JOIN trainees t ON r.trainee_username = t.username
                            WHERE r.class_id = ?''', (class_id,)).fetchall()
     conn.close()
@@ -193,7 +198,6 @@ def main():
                 st.rerun()
             
             if st.session_state.logged_in_user:
-                # ניסוח מותאם מגדר להתנתקות
                 logout_txt = "התנתק" if st.session_state.user_gender == 'זכר' else "התנתקי"
                 st.markdown(f"מחובר/ת כ: **{st.session_state.logged_in_user}**")
                 if st.button(f"🚪 {logout_txt}"):
@@ -219,9 +223,7 @@ def main():
                         user = login_user(l_user, l_pass)
                         if user:
                             st.session_state.logged_in_user = l_user
-                            st.session_state.user_gender = user[5] # שמירת המין
-                            
-                            # ברכה מותאמת
+                            st.session_state.user_gender = user[5]
                             welcome = "ברוך הבא" if user[5] == 'זכר' else "ברוכה הבאה"
                             st.success(f"{welcome} {user[2]}!")
                             time.sleep(0.5)
@@ -235,55 +237,46 @@ def main():
                     col_a, col_b = st.columns(2)
                     new_first = col_a.text_input("שם פרטי")
                     new_last = col_b.text_input("שם משפחה")
-                    
-                    # בחירת מין
                     new_gender = st.radio("מין:", ["נקבה", "זכר"], horizontal=True)
-                    
-                    new_user = st.text_input("שם משתמש (באנגלית)", placeholder="למשל: dani_cohen")
+                    new_user = st.text_input("שם משתמש (באנגלית)")
                     new_pass = st.text_input("סיסמה", type="password")
                     new_phone = st.text_input("טלפון נייד")
-                    new_pathology = st.text_area("הצהרת בריאות (פציעות / רגישויות)")
+                    new_pathology = st.text_area("הצהרת בריאות (חשוב לפרט פציעות/רגישויות)")
                     
-                    # כפתור מותאם
                     submit_txt = "צור חשבון" if new_gender == "זכר" else "צרי חשבון"
                     
                     if st.form_submit_button(submit_txt):
                         if new_user and new_pass and new_first:
                             if register_user(new_user, new_pass, new_first, new_last, new_phone, new_gender, new_pathology):
                                 st.balloons()
-                                succ_msg = "נרשמת בהצלחה! עבור ללשונית כניסה." if new_gender == "זכר" else "נרשמת בהצלחה! עברי ללשונית כניסה."
-                                st.success(succ_msg)
+                                st.success("נרשמת בהצלחה! עבור/י ללשונית כניסה.")
                             else:
                                 st.error("שם המשתמש תפוס")
                         else:
-                            st.warning("נא למלא את כל שדות החובה")
+                            st.warning("נא למלא שדות חובה")
             
             with tab_forgot:
                 st.subheader("איפוס סיסמה")
                 with st.form("forgot_pass"):
                     f_user = st.text_input("שם משתמש")
-                    f_phone = st.text_input("טלפון נייד לאימות")
+                    f_phone = st.text_input("טלפון לאימות")
                     f_new_pass = st.text_input("סיסמה חדשה", type="password")
-                    
-                    if st.form_submit_button("עדכן סיסמה"):
+                    if st.form_submit_button("עדכן"):
                         if reset_password(f_user, f_phone, f_new_pass):
-                            st.success("הסיסמה שונתה בהצלחה! ניתן להתחבר.")
+                            st.success("עודכן בהצלחה.")
                         else:
-                            st.error("הפרטים לא תואמים.")
+                            st.error("פרטים לא תואמים.")
 
         else:
             current_user = st.session_state.logged_in_user
             is_male = st.session_state.user_gender == 'זכר'
-            
-            # כותרות מותאמות
-            welcome_header = f"מחובר: {current_user}" if is_male else f"מחוברת: {current_user}"
-            st.success(welcome_header)
+            st.success(f"שלום, {current_user}")
             
             tab1, tab2, tab3 = st.tabs(["לוח שיעורים", "השיעורים שלי", "הגדרות"])
             
             with tab1:
                 st.subheader("הרשמה לשיעורים")
-                conn = sqlite3.connect('spark_v5.db')
+                conn = sqlite3.connect('spark_v6.db')
                 classes = conn.execute("SELECT * FROM classes ORDER BY date_time").fetchall()
                 conn.close()
                 
@@ -302,7 +295,6 @@ def main():
                             st.progress(parts_count / c_max)
 
                         with c_btn:
-                            # לוגיקה מגדרית לכפתורים
                             if c_id in my_ids:
                                 btn_txt = "✅ רשום" if is_male else "✅ רשומה"
                                 st.button(btn_txt, key=f"d_{c_id}", disabled=True)
@@ -311,13 +303,12 @@ def main():
                             else:
                                 btn_reg = "הירשם" if is_male else "הירשמי"
                                 if st.button(btn_reg, key=f"r_{c_id}"):
-                                    conn = sqlite3.connect('spark_v5.db')
+                                    conn = sqlite3.connect('spark_v6.db')
                                     conn.execute("INSERT INTO registrations (class_id, trainee_username) VALUES (?,?)",
                                                  (c_id, current_user))
                                     conn.commit()
                                     conn.close()
-                                    toast_msg = "נרשמת בהצלחה!"
-                                    st.toast(toast_msg)
+                                    st.toast("נרשמת בהצלחה!")
                                     time.sleep(0.5)
                                     st.rerun()
                         st.divider()
@@ -325,7 +316,7 @@ def main():
             with tab2:
                 st.subheader("היומן שלי")
                 my_rows = get_my_classes(current_user)
-                if not my_rows: st.info("טרם נרשמת לשיעורים.")
+                if not my_rows: st.info("ריק כאן.")
                 for row in my_rows:
                     mid, mdate, mtype, minst = row
                     st.markdown(f"""<div class="my-card"><b>{mtype}</b><br>{mdate}</div>""", unsafe_allow_html=True)
@@ -335,56 +326,79 @@ def main():
                         st.rerun()
             
             with tab3:
-                st.subheader("שינוי סיסמה")
+                st.subheader("עדכון פרטים")
                 with st.form("change_pass_inner"):
                     new_p = st.text_input("סיסמה חדשה", type="password")
-                    save_txt = "שמור סיסמה" if is_male else "שמרי סיסמה"
+                    save_txt = "שמור" if is_male else "שמרי"
                     if st.form_submit_button(save_txt):
-                        conn = sqlite3.connect('spark_v5.db')
+                        conn = sqlite3.connect('spark_v6.db')
                         conn.execute("UPDATE trainees SET password=? WHERE username=?", (new_p, current_user))
                         conn.commit()
                         conn.close()
-                        st.success("הסיסמה עודכנה!")
+                        st.success("עודכן!")
 
     elif st.session_state.page == 'admin':
         st.header("ניהול סטודיו 🔒")
         pwd = st.text_input("סיסמת מנהלת:", type="password")
         if pwd == "admin123":
-            t1, t2, t3, t4 = st.tabs(["➕ שיעור", "📋 נוכחות", "👤 משתמש/ת", "⚙️ ניהול"])
+            t1, t2, t3, t4 = st.tabs(["➕ שיעור", "📋 נוכחות", "👤 משתמש/ת", "⚙️ ניהול משתמשים"])
             
             with t1:
                 with st.form("new_class"):
                     c1, c2, c3 = st.columns(3)
                     d = c1.date_input("תאריך")
                     t = c2.time_input("שעה")
-                    typ = c3.selectbox("סוג", ["מכשירים", "מזרן", "בר", "יוגה", "גברים", "נשים בהריון"])
-                    if st.form_submit_button("צור שיעור"):
-                        conn = sqlite3.connect('spark_v5.db')
+                    typ = c3.selectbox("סוג", ["מכשירים", "מזרן", "בר", "יוגה", "גברים"])
+                    if st.form_submit_button("צור"):
+                        conn = sqlite3.connect('spark_v6.db')
                         conn.execute("INSERT INTO classes (date_time, class_type, instructor, max_participants) VALUES (?,?,?,?)",
                                      (f"{d} {t}", typ, "מאיה", 10))
                         conn.commit()
                         conn.close()
                         st.success("נוצר!")
 
-            with t2:
-                conn = sqlite3.connect('spark_v5.db')
+            with t2: # טאב דוח נוכחות משודרג
+                st.subheader("דוח נוכחות לשיעורים")
+                conn = sqlite3.connect('spark_v6.db')
                 classes = conn.execute("SELECT * FROM classes ORDER BY date_time DESC").fetchall()
                 conn.close()
                 for cl in classes:
                     cid, cdate, ctype = cl[0], cl[1], cl[2]
                     parts = get_class_participants(cid)
+                    # שם השיעור + כמות נרשמים
                     with st.expander(f"{ctype} | {cdate} ({len(parts)})"):
                         c_info, c_del = st.columns([3,1])
                         with c_info:
+                            if not parts:
+                                st.caption("אין נרשמים.")
                             for p in parts:
-                                st.text(f"✅ {p[0]} {p[1]} - {p[2]}")
+                                # p = [First, Last, Phone, Pathology, Gender]
+                                full_name = f"{p[0]} {p[1]}"
+                                phone = p[2]
+                                path = p[3]
+                                gender_icon = "👨" if p[4] == "זכר" else "👩"
+                                
+                                # בדיקה אם יש בעיה רפואית
+                                has_issue = path and len(path) > 2 and path != "אין"
+                                status_icon = "⚠️" if has_issue else "✅"
+                                
+                                # כרטיסיה נפתחת לכל מתאמן
+                                with st.expander(f"{status_icon} {full_name}"):
+                                    st.markdown(f"📞 **טלפון:** {phone}")
+                                    st.markdown(f"👤 **מין:** {p[4]}")
+                                    if has_issue:
+                                        st.error(f"🚑 **רגישות/פציעה:** {path}")
+                                    else:
+                                        st.success("בריאות: תקין")
+                                        
                         with c_del:
-                            if st.button("מחק", key=f"del_c_{cid}"):
+                            st.markdown("<br>", unsafe_allow_html=True)
+                            if st.button("מחק שיעור", key=f"del_c_{cid}"):
                                 delete_class_admin(cid)
                                 st.rerun()
 
             with t3:
-                st.subheader("יצירת משתמש/ת ידנית")
+                st.subheader("יצירה ידנית")
                 with st.form("adm_new_u"):
                     u = st.text_input("User")
                     p = st.text_input("Pass")
@@ -392,22 +406,35 @@ def main():
                     l = st.text_input("Last")
                     g = st.selectbox("Gender", ["נקבה", "זכר"])
                     ph = st.text_input("Phone")
+                    med = st.text_area("Medical")
                     if st.form_submit_button("צור"):
-                        register_user(u, p, f, l, ph, g, "created by admin")
-                        st.success("נוצר/ה")
+                        register_user(u, p, f, l, ph, g, med)
+                        st.success("נוצר!")
 
-            with t4:
-                st.subheader("כל המשתמשים/ות")
-                conn = sqlite3.connect('spark_v5.db')
-                users = conn.execute("SELECT username, first_name, last_name, gender FROM trainees").fetchall()
+            with t4: # טאב כל המשתמשים משודרג
+                st.subheader("רשימת מתאמנים מלאה")
+                conn = sqlite3.connect('spark_v6.db')
+                users = conn.execute("SELECT * FROM trainees").fetchall()
                 conn.close()
                 for usr in users:
-                    c1, c2 = st.columns([3, 1])
-                    icon = "👨" if usr[3] == "זכר" else "👩"
-                    c1.text(f"{icon} {usr[1]} {usr[2]} ({usr[0]})")
-                    if c2.button("מחק", key=f"del_u_{usr[0]}"):
-                        delete_user_admin(usr[0])
-                        st.rerun()
+                    # usr = [user, pass, first, last, phone, gender, path]
+                    icon = "👨" if usr[5] == "זכר" else "👩"
+                    full_name = f"{usr[2]} {usr[3]}"
+                    
+                    # כרטיס מתאמן מלא
+                    with st.expander(f"{icon} {full_name} ({usr[0]})"):
+                        c_det, c_act = st.columns([3,1])
+                        with c_det:
+                            st.markdown(f"**טלפון:** {usr[4]}")
+                            st.markdown(f"**סיסמה:** `{usr[1]}`")
+                            if usr[6] and len(usr[6]) > 1:
+                                st.error(f"**הצהרת בריאות:** {usr[6]}")
+                            else:
+                                st.info("**הצהרת בריאות:** תקין")
+                        with c_act:
+                            if st.button("מחק משתמש", key=f"del_u_{usr[0]}"):
+                                delete_user_admin(usr[0])
+                                st.rerun()
 
 if __name__ == "__main__":
     main()
