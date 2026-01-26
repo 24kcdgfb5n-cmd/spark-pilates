@@ -357,7 +357,7 @@ def main():
                         st.success("עודכן!")
 
     elif st.session_state.page == 'admin':
-        st.header("ניהול סטודיו 🔒")
+        st.header("ניהול הסטודיו 🔒")
         pwd = st.text_input("סיסמת מנהלת:", type="password")
         if pwd == "admin123":
             t1, t2, t3, t4 = st.tabs(["➕ שיעור", "📋 נוכחות", "👤 משתמש/ת", "⚙️ ניהול משתמשים"])
